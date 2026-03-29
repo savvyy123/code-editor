@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code Practice Editor</title>
+
+  <!-- CodeMirror 5 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+
+  <!-- Modes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+
+  <!-- Addons -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg:        #1e1f29;
+      --surface:   #282a36;
+      --border:    #44475a;
+      --accent:    #bd93f9;
+      --accent2:   #50fa7b;
+      --text:      #f8f8f2;
+      --muted:     #6272a4;
+      --danger:    #ff5555;
+      --toolbar-h: 52px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-size: 14px;
+    }
+
+    /* ── Layout ── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* ── Toolbar ── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      height: var(--toolbar-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    #toolbar h1 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      color: var(--accent);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .sep {
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+    }
+
+    /* Language selector */
+    #lang-group {
+      display: flex;
+      gap: 4px;
+    }
+
+    .lang-btn {
+      padding: 5px 14px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .15s;
+    }
+
+    .lang-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .lang-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #1e1f29;
+      font-weight: 700;
+    }
+
+    /* Copy button */
+    #copy-btn {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 16px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .15s;
+      white-space: nowrap;
+    }
+
+    #copy-btn:hover {
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    #copy-btn.copied {
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    #copy-btn svg {
+      flex-shrink: 0;
+    }
+
+    /* ── Editor wrapper ── */
+    #editor-wrap {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* CodeMirror overrides */
+    .CodeMirror {
+      height: 100% !important;
+      font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace;
+      font-size: 14.5px;
+      line-height: 1.65;
+      background: var(--bg) !important;
+    }
+
+    .CodeMirror-scroll {
+      padding-bottom: 40px;
+    }
+
+    /* Gutter (line numbers) */
+    .CodeMirror-gutters {
+      background: var(--bg) !important;
+      border-right: 1px solid var(--border) !important;
+    }
+
+    .CodeMirror-linenumber {
+      color: var(--muted) !important;
+      padding: 0 10px 0 8px;
+    }
+
+    /* Active line */
+    .CodeMirror-activeline-background {
+      background: rgba(68, 71, 90, .35) !important;
+    }
+
+    /* Matching brackets */
+    .CodeMirror-matchingbracket {
+      color: var(--accent2) !important;
+      text-decoration: none;
+      font-weight: 700;
+      background: rgba(80, 250, 123, .15);
+      border-radius: 2px;
+    }
+
+    /* Cursor */
+    .CodeMirror-cursor {
+      border-left: 2px solid var(--accent) !important;
+    }
+
+    /* Selection */
+    .CodeMirror-selected {
+      background: rgba(189, 147, 249, .22) !important;
+    }
+
+    /* Scrollbar */
+    .CodeMirror-vscrollbar::-webkit-scrollbar,
+    .CodeMirror-hscrollbar::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+
+    .CodeMirror-vscrollbar::-webkit-scrollbar-track,
+    .CodeMirror-hscrollbar::-webkit-scrollbar-track {
+      background: var(--bg);
+    }
+
+    .CodeMirror-vscrollbar::-webkit-scrollbar-thumb,
+    .CodeMirror-hscrollbar::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 4px;
+    }
+
+    /* ── Status bar ── */
+    #statusbar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 16px;
+      height: 26px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    #statusbar span b {
+      color: var(--text);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <h1>Code Editor</h1>
+    <div class="sep"></div>
+
+    <div id="lang-group">
+      <button class="lang-btn active" data-lang="c">C</button>
+      <button class="lang-btn" data-lang="javascript">JavaScript</button>
+      <button class="lang-btn" data-lang="python">Python</button>
+    </div>
+
+    <button id="copy-btn">
+      <!-- clipboard icon -->
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      </svg>
+      <span id="copy-label">コピー</span>
+    </button>
+  </div>
+
+  <!-- Editor -->
+  <div id="editor-wrap">
+    <textarea id="editor"></textarea>
+  </div>
+
+  <!-- Status bar -->
+  <div id="statusbar">
+    <span>行 <b id="st-line">1</b></span>
+    <span>列 <b id="st-col">1</b></span>
+    <span>文字数 <b id="st-chars">0</b></span>
+  </div>
+
+</div>
+
+<script>
+  /* ── Starter snippets per language ── */
+  const STARTERS = {
+    c: `#include <stdio.h>\n\nint main(void) {\n    printf("Hello, World!\\n");\n    return 0;\n}\n`,
+    javascript: `// JavaScript\nfunction greet(name) {\n    console.log(\`Hello, \${name}!\`);\n}\n\ngreet("World");\n`,
+    python: `# Python\ndef greet(name):\n    print(f"Hello, {name}!")\n\ngreet("World")\n`,
+  };
+
+  const MODES = {
+    c:          "text/x-csrc",
+    javascript: "javascript",
+    python:     "python",
+  };
+
+  /* ── Init CodeMirror ── */
+  const editor = CodeMirror.fromTextArea(document.getElementById("editor"), {
+    value:            STARTERS.c,
+    mode:             MODES.c,
+    theme:            "dracula",
+    lineNumbers:      true,
+    styleActiveLine:  true,
+    matchBrackets:    true,
+    autoCloseBrackets: true,
+    indentUnit:       4,
+    tabSize:          4,
+    indentWithTabs:   false,
+    electricChars:    true,
+    smartIndent:      true,
+    autofocus:        true,
+    /* Autocomplete completely OFF */
+    hintOptions:      null,
+    extraKeys: {
+      "Tab": (cm) => {
+        if (cm.somethingSelected()) {
+          cm.indentSelection("add");
+        } else {
+          cm.replaceSelection("    ", "end");
+        }
+      },
+      "Shift-Tab": (cm) => cm.indentSelection("subtract"),
+      /* Prevent any hint trigger */
+      "Ctrl-Space": false,
+      "Alt-Space":  false,
+    },
+  });
+
+  /* ── Language switcher ── */
+  let currentLang = "c";
+  const savedCode = { c: STARTERS.c, javascript: STARTERS.javascript, python: STARTERS.python };
+
+  document.querySelectorAll(".lang-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const lang = btn.dataset.lang;
+      if (lang === currentLang) return;
+
+      // save current content
+      savedCode[currentLang] = editor.getValue();
+
+      // switch
+      currentLang = lang;
+      editor.setOption("mode", MODES[lang]);
+      editor.setValue(savedCode[lang]);
+      editor.focus();
+
+      // update active button
+      document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  /* ── Copy button ── */
+  const copyBtn   = document.getElementById("copy-btn");
+  const copyLabel = document.getElementById("copy-label");
+  let copyTimer;
+
+  copyBtn.addEventListener("click", async () => {
+    const code = editor.getValue();
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      // fallback for older browsers
+      const ta = document.createElement("textarea");
+      ta.value = code;
+      ta.style.position = "fixed";
+      ta.style.opacity  = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+
+    copyLabel.textContent = "コピー済み!";
+    copyBtn.classList.add("copied");
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copyLabel.textContent = "コピー";
+      copyBtn.classList.remove("copied");
+    }, 1800);
+  });
+
+  /* ── Status bar ── */
+  const stLine  = document.getElementById("st-line");
+  const stCol   = document.getElementById("st-col");
+  const stChars = document.getElementById("st-chars");
+
+  function updateStatus() {
+    const cur = editor.getCursor();
+    stLine.textContent  = cur.line + 1;
+    stCol.textContent   = cur.ch + 1;
+    stChars.textContent = editor.getValue().length;
+  }
+
+  editor.on("cursorActivity", updateStatus);
+  editor.on("change",         updateStatus);
+  updateStatus();
+
+  /* Make CodeMirror fill the wrapper */
+  const wrap = document.getElementById("editor-wrap");
+  const resizeObserver = new ResizeObserver(() => editor.refresh());
+  resizeObserver.observe(wrap);
+</script>
+</body>
+</html>
